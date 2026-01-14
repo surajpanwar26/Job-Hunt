@@ -202,46 +202,79 @@ def apply_filters() -> None:
     set_search_location()
 
     try:
-        recommended_wait = 1 if click_gap < 1 else 0
+        recommended_wait = 2 if click_gap < 2 else click_gap  # Increased wait time
 
         wait.until(EC.presence_of_element_located((By.XPATH, '//button[normalize-space()="All filters"]'))).click()
         buffer(recommended_wait)
 
-        wait_span_click(driver, sort_by)
-        wait_span_click(driver, date_posted)
-        buffer(recommended_wait)
-
-        multi_sel_noWait(driver, experience_level) 
+        # Apply date posted filter first and ensure it's selected
+        if date_posted:
+            wait_span_click(driver, date_posted)
+            buffer(recommended_wait)
+        
+        # Apply sort by filter
+        if sort_by:
+            wait_span_click(driver, sort_by)
+            buffer(recommended_wait)
+        
+        # Apply other filters with delays
+        multi_sel_noWait(driver, experience_level)
+        if experience_level: buffer(recommended_wait)
+        
         multi_sel_noWait(driver, companies, actions)
-        if experience_level or companies: buffer(recommended_wait)
-
+        if companies: buffer(recommended_wait)
+        
         multi_sel_noWait(driver, job_type)
+        if job_type: buffer(recommended_wait)
+        
         multi_sel_noWait(driver, on_site)
-        if job_type or on_site: buffer(recommended_wait)
-
-        if easy_apply_only: boolean_button_click(driver, actions, "Easy Apply")
+        if on_site: buffer(recommended_wait)
+        
+        # Apply boolean filters with proper delays
+        if easy_apply_only:
+            boolean_button_click(driver, actions, "Easy Apply")
+            buffer(recommended_wait)
         
         multi_sel_noWait(driver, location)
+        if location: buffer(recommended_wait)
+        
         multi_sel_noWait(driver, industry)
-        if location or industry: buffer(recommended_wait)
-
+        if industry: buffer(recommended_wait)
+        
         multi_sel_noWait(driver, job_function)
+        if job_function: buffer(recommended_wait)
+        
         multi_sel_noWait(driver, job_titles)
-        if job_function or job_titles: buffer(recommended_wait)
-
-        if under_10_applicants: boolean_button_click(driver, actions, "Under 10 applicants")
-        if in_your_network: boolean_button_click(driver, actions, "In your network")
-        if fair_chance_employer: boolean_button_click(driver, actions, "Fair Chance Employer")
-
-        wait_span_click(driver, salary)
-        buffer(recommended_wait)
+        if job_titles: buffer(recommended_wait)
+        
+        if under_10_applicants:
+            boolean_button_click(driver, actions, "Under 10 applicants")
+            buffer(recommended_wait)
+        if in_your_network:
+            boolean_button_click(driver, actions, "In your network")
+            buffer(recommended_wait)
+        if fair_chance_employer:
+            boolean_button_click(driver, actions, "Fair Chance Employer")
+            buffer(recommended_wait)
+        
+        # Apply salary filter
+        if salary:
+            wait_span_click(driver, salary)
+            buffer(recommended_wait)
         
         multi_sel_noWait(driver, benefits)
+        if benefits: buffer(recommended_wait)
+        
         multi_sel_noWait(driver, commitments)
-        if benefits or commitments: buffer(recommended_wait)
-
+        if commitments: buffer(recommended_wait)
+        
+        # Wait for all filters to be applied before clicking show results
+        buffer(recommended_wait)
+        
+        # Find and click the show results button
         show_results_button: WebElement = driver.find_element(By.XPATH, '//button[contains(translate(@aria-label, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "apply current filters to show")]')
         show_results_button.click()
+        buffer(recommended_wait)  # Add delay after clicking show results
 
         global pause_after_filters
         if pause_after_filters and "Turn off Pause after search" == pyautogui.confirm("These are your configured search results and filter. It is safe to change them while this dialog is open, any changes later could result in errors and skipping this search run.", "Please check your results", ["Turn off Pause after search", "Look's good, Continue"]):
@@ -782,8 +815,12 @@ def follow_company(modal: WebDriver = driver) -> None:
     '''
     try:
         follow_checkbox_input = try_xp(modal, ".//input[@id='follow-company-checkbox' and @type='checkbox']", False)
-        if follow_checkbox_input and follow_checkbox_input.is_selected() != follow_companies:
-            try_xp(modal, ".//label[@for='follow-company-checkbox']")
+        if follow_checkbox_input:
+            # Check if current state matches desired state
+            is_currently_selected = follow_checkbox_input.is_selected()
+            if is_currently_selected != follow_companies:
+                # Need to toggle the checkbox
+                try_xp(modal, ".//label[@for='follow-company-checkbox']")
     except Exception as e:
         print_lg("Failed to update follow companies checkbox!", e)
     
@@ -1031,6 +1068,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                 if questions_list and errored != "stuck": 
                                     print_lg("Answered the following questions...", questions_list)
                                     print("\n\n" + "\n".join(str(question) for question in questions_list) + "\n\n")
+                                follow_company(modal)
                                 wait_span_click(driver, "Review", 1, scrollTop=True)
                                 cur_pause_before_submit = pause_before_submit
                                 if errored != "stuck" and cur_pause_before_submit:
@@ -1038,7 +1076,6 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                     if decision == "Discard Application": raise Exception("Job application discarded by user!")
                                     pause_before_submit = False if "Disable Pause" == decision else True
                                     # try_xp(modal, ".//span[normalize-space(.)='Review']")
-                                follow_company(modal)
                                 if wait_span_click(driver, "Submit application", 2, scrollTop=True): 
                                     date_applied = datetime.now()
                                     if not wait_span_click(driver, "Done", 2): actions.send_keys(Keys.ESCAPE).perform()
